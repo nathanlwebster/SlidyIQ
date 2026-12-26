@@ -18,9 +18,13 @@ public struct RoundSession: Sendable {
     public private(set) var status: Status = .playing
     private var attemptStartedAt: Date
 
-    public init(round: Round, now: Date = Date()) {
+    /// - Parameter attempt: Pass a saved attempt number to resume a round after the app
+    ///   was closed, so quitting mid-round doesn't give a free retry.
+    public init(round: Round, attempt: Int = 1, now: Date = Date()) {
+        precondition(attempt >= 1)
         self.round = round
         self.grid = round.start
+        self.attempt = attempt
         self.attemptStartedAt = now
     }
 

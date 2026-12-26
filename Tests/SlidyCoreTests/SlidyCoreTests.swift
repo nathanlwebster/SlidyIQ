@@ -95,6 +95,11 @@ final class GeneratorTests: XCTestCase {
                        PuzzleGenerator.daily(for: "2026-12-17"))
     }
 
+    func testSingleRoundMatchesDaily() {
+        let key = "2026-12-26"
+        XCTAssertEqual(PuzzleGenerator.round(3, dateKey: key), PuzzleGenerator.daily(for: key).rounds[2])
+    }
+
     func testDifferentDatesDiffer() {
         XCTAssertNotEqual(PuzzleGenerator.daily(for: "2026-12-17").rounds[0].start,
                           PuzzleGenerator.daily(for: "2026-12-18").rounds[0].start)
@@ -194,5 +199,13 @@ final class RoundSessionTests: XCTestCase {
             return XCTFail("should be solved")
         }
         XCTAssertEqual(score.total, 150)
+    }
+
+    func testResumedAttemptScoresLower() {
+        var s = RoundSession(round: round([.row(2, by: 1)]), attempt: 3, now: t0)
+        guard case .solved(let score) = s.play(.row(2, by: -1), now: t0.addingTimeInterval(60)) else {
+            return XCTFail("should be solved")
+        }
+        XCTAssertEqual(score.total, 50)
     }
 }
