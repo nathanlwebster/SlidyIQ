@@ -4,7 +4,7 @@ import SlidyCore
 /// The 7x7 board. Drag a row sideways or a column up and down; it follows your finger,
 /// wraps around the edges, and snaps to the nearest cell when you let go.
 struct BoardView: View {
-    let grid: Grid
+    let grid: SlidyCore.Grid
     var isEnabled: Bool = true
     let onMove: (Move) -> Void
 
@@ -19,7 +19,7 @@ struct BoardView: View {
     @State private var drag: DragState?
     @State private var isSettling = false
 
-    private let n = Grid.size
+    private let n = SlidyCore.Grid.size
 
     var body: some View {
         GeometryReader { geo in
