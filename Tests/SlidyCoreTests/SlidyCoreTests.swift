@@ -95,6 +95,11 @@ final class GeneratorTests: XCTestCase {
                        PuzzleGenerator.daily(for: "2026-12-17"))
     }
 
+    func testSingleRoundMatchesDaily() {
+        let key = "2026-12-26"
+        XCTAssertEqual(PuzzleGenerator.round(3, dateKey: key), PuzzleGenerator.daily(for: key).rounds[2])
+    }
+
     func testDifferentDatesDiffer() {
         XCTAssertNotEqual(PuzzleGenerator.daily(for: "2026-12-17").rounds[0].start,
                           PuzzleGenerator.daily(for: "2026-12-18").rounds[0].start)

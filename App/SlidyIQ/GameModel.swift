@@ -15,7 +15,10 @@ final class GameModel {
     }
 
     private(set) var phase: Phase = .loading
-    private(set) var puzzle: DailyPuzzle?
+    private(set) var dateKey: String?
+    /// Filled in as each round finishes generating. Round 1 is ready almost at once;
+    /// round 5 takes longest, so it generates while you play the earlier rounds.
+    private(set) var rounds: [Round?] = Array(repeating: nil, count: PuzzleGenerator.roundCount)
     private(set) var session: RoundSession?
     private(set) var scores: [RoundScore] = []
     /// Goes up each time an attempt runs out of moves, to drive the shake animation.
@@ -24,25 +27,39 @@ final class GameModel {
     private let store = ProgressStore()
 
     var roundIndex: Int { scores.count }
-    var roundCount: Int { puzzle?.rounds.count ?? PuzzleGenerator.roundCount }
+    var roundCount: Int { PuzzleGenerator.roundCount }
+    private var pendingAttempt = 1
+    private var generation: Task<Void, Never>?
     var totalScore: Int { scores.reduce(0) { $0 + $1.total } }
 
     /// Loads the puzzle for the current UTC day, unless it's already loaded.
     func loadToday(now: Date = Date()) async {
         let key = PuzzleGenerator.dateKey(for: now)
-        guard puzzle?.dateKey != key else { return }
+        guard dateKey != key else { return }
 
-        phase = .loading
-        // Generation is instant in release builds but takes a few seconds in debug,
-        // so keep it off the main thread either way.
-        let generated = await Task.detached(priority: .userInitiated) {
-            PuzzleGenerator.daily(for: key)
-        }.value
-
-        puzzle = generated
+        generation?.cancel()
+        dateKey = key
+        rounds = Array(repeating: nil, count: roundCount)
         let saved = store.load(dateKey: key)
         scores = saved.scores
+        session = nil
+        phase = .loading
         startCurrentRound(attempt: saved.currentAttempt)
+
+        // Generate from the current round onward, off the main thread. Generation is
+        // milliseconds in release builds but much slower in debug builds.
+        let first = roundIndex + 1
+        guard first <= roundCount else { return }
+        generation = Task { [weak self] in
+            for number in first...PuzzleGenerator.roundCount {
+                let round = await Task.detached(priority: .userInitiated) {
+                    PuzzleGenerator.round(number, dateKey: key)
+                }.value
+                guard let self, !Task.isCancelled, self.dateKey == key else { return }
+                self.rounds[number - 1] = round
+                if self.phase == .loading { self.startCurrentRound(attempt: self.pendingAttempt) }
+            }
+        }
     }
 
     func play(_ move: Move) {
@@ -92,26 +109,30 @@ final class GameModel {
     #if DEBUG
     /// Wipes today's progress so you can replay while testing.
     func resetToday() {
-        guard let key = puzzle?.dateKey else { return }
+        guard let key = dateKey else { return }
         store.clear(dateKey: key)
-        scores = []
-        startCurrentRound(attempt: 1)
+        dateKey = nil
+        Task { await loadToday() }
     }
     #endif
 
+    /// Opens the current round, or waits on the loading screen until it has generated.
     private func startCurrentRound(attempt: Int) {
-        guard let puzzle else { return }
-        if roundIndex >= puzzle.rounds.count {
+        if roundIndex >= roundCount {
             session = nil
             phase = .dayComplete
-        } else {
-            session = RoundSession(round: puzzle.rounds[roundIndex], attempt: attempt)
+        } else if let round = rounds[roundIndex] {
+            session = RoundSession(round: round, attempt: attempt)
             phase = .playing
+        } else {
+            pendingAttempt = attempt
+            session = nil
+            phase = .loading
         }
     }
 
     private func saveProgress(currentAttempt: Int) {
-        guard let key = puzzle?.dateKey else { return }
+        guard let key = dateKey else { return }
         store.save(DayProgress(dateKey: key, scores: scores, currentAttempt: currentAttempt))
     }
 }

@@ -37,11 +37,15 @@ public enum PuzzleGenerator {
 
     /// Same dateKey always gives the same puzzle, on every device.
     public static func daily(for dateKey: String) -> DailyPuzzle {
-        let rounds = (1...roundCount).map { n in
-            var rng = SplitMix64(seed: fnv1a("slidyiq-\(version)|\(dateKey)|round\(n)"))
-            return makeRound(number: n, rng: &rng)
-        }
-        return DailyPuzzle(dateKey: dateKey, rounds: rounds)
+        DailyPuzzle(dateKey: dateKey, rounds: (1...roundCount).map { round($0, dateKey: dateKey) })
+    }
+
+    /// A single round of a day's puzzle, identical to `daily(for:).rounds[number - 1]`.
+    /// Lets the app show round 1 right away while the harder rounds generate.
+    public static func round(_ number: Int, dateKey: String) -> Round {
+        precondition((1...roundCount).contains(number))
+        var rng = SplitMix64(seed: fnv1a("slidyiq-\(version)|\(dateKey)|round\(number)"))
+        return makeRound(number: number, rng: &rng)
     }
 
     /// Scrambles a solved board with `number` random moves, then keeps it only if the
